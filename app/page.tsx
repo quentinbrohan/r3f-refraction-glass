@@ -1,9 +1,11 @@
 "use client"
 
-import { Canvas, useFrame } from "@react-three/fiber"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useRef, useMemo } from "react"
 import * as THREE from "three"
-import { OrbitControls } from "@react-three/drei"
+import { OrbitControls, Stats, useFBO } from "@react-three/drei"
+import { Bloom, DepthOfField, EffectComposer, Noise, Vignette } from '@react-three/postprocessing'
+import { BlendFunction } from 'postprocessing'
 
 // Custom shader material for the animated cube
 function AnimatedCube() {
@@ -12,49 +14,49 @@ function AnimatedCube() {
   const shaderMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       uniforms: {
-        uTime: { value: 0 },
-        uColor1: { value: new THREE.Color("#ff6b6b") },
-        uColor2: { value: new THREE.Color("#4ecdc4") },
-        uColor3: { value: new THREE.Color("#45b7d1") },
-        uColor4: { value: new THREE.Color("#96ceb4") },
+      uTime: { value: 0 },
+      uColor1: { value: new THREE.Color("#030303") },   // black
+      uColor2: { value: new THREE.Color("#f2f2f2") },   // white
+      uColor3: { value: new THREE.Color("#b0b0b0") },   // light grey
+      uColor4: { value: new THREE.Color("#444444") },   // dark grey
       },
       vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
       `,
       fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uColor1;
-        uniform vec3 uColor2;
-        uniform vec3 uColor3;
-        uniform vec3 uColor4;
-        varying vec2 vUv;
+      uniform float uTime;
+      uniform vec3 uColor1;
+      uniform vec3 uColor2;
+      uniform vec3 uColor3;
+      uniform vec3 uColor4;
+      varying vec2 vUv;
 
-        float random(vec2 st) {
-          return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
-        }
+      float random(vec2 st) {
+        return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
+      }
 
-        float wave(vec2 st, float freq, float amp, float speed) {
-          return sin(st.x * freq + uTime * speed) * amp;
-        }
+      float wave(vec2 st, float freq, float amp, float speed) {
+        return sin(st.x * freq + uTime * speed) * amp;
+      }
 
-        void main() {
-          vec2 st = vUv * 10.0;
-          float horizontal = wave(st, 4.0, 0.25, 1.0);
-          float diagonal   = wave(st + vec2(1.0), 2.0, 0.25, 1.5);
-          float radial     = sin(length(st - 0.5) * 12.0 - uTime * 2.0) * 0.2;
+      void main() {
+        vec2 st = vUv * 10.0;
+        float horizontal = wave(st, 4.0, 0.25, 1.0);
+        float diagonal   = wave(st + vec2(1.0), 2.0, 0.25, 1.5);
+        float radial     = sin(length(st - 0.5) * 12.0 - uTime * 2.0) * 0.2;
 
-          float mixFactor = (horizontal + diagonal + radial) * 0.5 + 0.5;
+        float mixFactor = (horizontal + diagonal + radial) * 0.5 + 0.5;
 
-          vec3 color = mix(uColor1, uColor2, mixFactor);
-          color = mix(color, uColor3, smoothstep(0.2, 0.8, mixFactor));
-          color = mix(color, uColor4, smoothstep(0.5, 1.0, mixFactor));
+        vec3 color = mix(uColor1, uColor2, mixFactor);
+        color = mix(color, uColor3, smoothstep(0.2, 0.8, mixFactor));
+        color = mix(color, uColor4, smoothstep(0.5, 1.0, mixFactor));
 
-          gl_FragColor = vec4(color, 1.0);
-        }
+        gl_FragColor = vec4(color, 1.0);
+      }
       `,
     })
   }, [])
@@ -62,61 +64,96 @@ function AnimatedCube() {
   useFrame((state) => {
     if (meshRef.current) {
       shaderMaterial.uniforms.uTime.value = state.clock.elapsedTime
+
+      // Make the cube follow the cursor
+      const { mouse } = state
+      // const lerpFactor = 0.005
+      const lerpFactor = 0.01
+      // Smoothly interpolate (lerp) the cube's position towards the mouse
+      meshRef.current.position.x += ((mouse.x * 4) - meshRef.current.position.x) * lerpFactor
+      meshRef.current.position.y += ((mouse.y * 2) - meshRef.current.position.y) * lerpFactor
     }
   })
 
   return (
-    <mesh ref={meshRef} material={shaderMaterial} position={[0, 0, 0]}>
-      <boxGeometry args={[2, 2, 2]} />
+    <mesh ref={meshRef}
+      material={shaderMaterial}
+      position={[0, 0, -2]}
+    >
+      {/* <boxGeometry args={[2, 2, 2]} /> */}
+      <sphereGeometry args={[1, 32, 32]} />
+      {/* <meshStandardMaterial color="red" /> */}
     </mesh>
+
   )
 }
 
 function RefractionCylinders() {
-  const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([])
-  const thick = 0.1
+  const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([]);
 
+  // Glass material with refraction
   const glassMaterial = useMemo(() => {
     return new THREE.MeshPhysicalMaterial({
-      transmission: 1.0,
-      thickness: 0.5,
-      roughness: 0,
-      metalness: 0,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0,
-      ior: 1.5,
+      // color: new THREE.Color(0xffffff),  // base color
+      roughness: 0.1,                       // smooth surface
+      metalness: 0.0,
       transparent: true,
-      opacity: 0.8,
-    })
-  }, [])
+      transmission: 1,                    // full glass transparency
+      thickness: 0.4,                     // light thickness for refraction
+      // normalScale: new THREE.Vector2(1,1),
+      dispersion: 0.3,
+      // ior: 1.5,                           // index of refraction
+      ior: 1.31,                           // index of refraction
+      // specularIntensity: 1,
+      // envMapIntensity: 1,
+      // clearcoat: 1,
+      // clearcoatRoughness: 0,
+      // // side: THREE.DoubleSide,             // ensure refraction is visible from all angles
+      // iridescence: 1,
+      // iridescenceIOR: 0.9,
+      // // transparent: true,
+      // opacity: 1,
+      // color: '#DD00DD',
+      // side: THREE.DoubleSide
+
+    });
+  }, []);
+
+  const count = 16;
+  // const spacing = 0.2; // horizontal spacing between cylinders
+  const spacing = 0.2; // horizontal spacing between cylinders
+  const height = 2;   // cylinder height
+  const radius = 0.1;   // cylinder radius
 
   return (
     <group>
-      {new Array(100).fill(null).map((_, i) => (
+      {Array.from({ length: count }).map((_, i) => (
         <mesh
           key={i}
-          position={[(i - 50) * thick * 2, 0, 5]}
+          position={[(i - count / 2) * spacing, height / 8, 0]}
           ref={(el) => (glassColumnsRefs.current[i] = el)}
           material={glassMaterial}
         >
-          <cylinderGeometry args={[thick, thick, 140, 40]} />
+          <cylinderGeometry args={[radius, radius, 4, 40, 40]} />
         </mesh>
       ))}
     </group>
-  )
+  );
 }
+
 
 export default function RaycastEffect() {
   return (
     <div className="w-screen h-screen bg-white"
-    style={{
-      height: '100vh',
-    }}
+      style={{
+        height: '100vh',
+      }}
     >
       <Canvas
-      // className="w-screen h-screen"
-      camera={{ position: [0, 0, 8], fov: 50 }} gl={{ antialias: true,
-      //  alpha: false
+        // className="w-screen h-screen"
+        camera={{ position: [0, 0, 4], fov: 50 }} gl={{
+          antialias: true,
+          //  alpha: false
         }}>
         <ambientLight intensity={0.4} />
         <directionalLight position={[10, 10, 5]} intensity={1} />
@@ -126,6 +163,15 @@ export default function RaycastEffect() {
         <RefractionCylinders />
 
         <OrbitControls />
+        <Stats />
+        <EffectComposer
+          enabled={false}
+        >
+          {/* <DepthOfField focusDistance={0} focalLength={0.02} bokehScale={2} height={480} /> */}
+          {/* <Bloom luminanceThreshold={0} luminanceSmoothing={0.9} height={300} /> */}
+          <Noise opacity={0.03} />
+          {/* <Vignette eskil={false} offset={0.1} darkness={1.1} /> */}
+        </EffectComposer>
       </Canvas>
     </div>
   )
