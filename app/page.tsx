@@ -4,8 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useRef, useMemo } from "react"
 import * as THREE from "three"
 import { OrbitControls, PerspectiveCamera, Stats, useFBO } from "@react-three/drei"
-import { Bloom, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
+import { useControls } from "leva";
 
 // Custom shader material for the animated cube
 function AnimatedCube() {
@@ -82,7 +83,7 @@ function AnimatedCube() {
     >
       {/* <boxGeometry args={[2, 2, 2]} /> */}
       <sphereGeometry args={[5, 32, 32]} />
-      {/* <meshStandardMaterial color="red" /> */}
+      {/* <meshStandardMaterial color="red" transparent opacity={0.1} /> */}
     </mesh>
 
   )
@@ -91,34 +92,81 @@ function AnimatedCube() {
 function RefractionCylinders() {
   const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([]);
 
-  // Glass material with refraction
+  // Leva controls (optional)
+  const {
+    roughness,
+    metalness,
+    transparent,
+    opacity,
+    ior,
+    transmission,
+    thickness,
+    attenuationDistance,
+    attenuationColor,
+    specularIntensity,
+    specularColor,
+    color,
+    emissive,
+    clearcoat,
+    clearcoatRoughness,
+    scaleFactor,
+  } = useControls("Glass Material", {
+    roughness: { value: 0.35, min: 0, max: 1 },
+    metalness: { value: 0, min: 0, max: 1 },
+    transparent: { value: true },
+    opacity: { value: 1, min: 0, max: 1 },
+    ior: { value: 1.31, min: 1, max: 2.5 },  // Specter.js value
+    transmission: { value: 1, min: 0, max: 1 },
+    thickness: { value: 0.4, min: 0, max: 10 },  // base value before scale
+    attenuationDistance: { value: 0.1, min: 0, max: 10 }, // Specter.js 0
+    attenuationColor: { value: "#ffffff" },
+    specularIntensity: { value: 0, min: 0, max: 1 },
+    specularColor: { value: "#ffffff" },
+    color: { value: "#ffffff" },
+    emissive: { value: "#000000" },
+    clearcoat: { value: 0, min: 0, max: 1 },
+    clearcoatRoughness: { value: 0, min: 0, max: 1 },
+    scaleFactor: { value: 20, min: 0.1, max: 50 }, // tuned to cylinder height 20
+  });
+
   const glassMaterial = useMemo(() => {
     return new THREE.MeshPhysicalMaterial({
-      // color: new THREE.Color(0xffffff),  // base color
-      roughness: 0.1,                       // smooth surface
-      metalness: 0.0,
-      transparent: true,
-      transmission: 1,                    // full glass transparency
-      thickness: 0.4 * 10,                     // light thickness for refraction
-      // normalScale: new THREE.Vector2(1,1),
-      dispersion: 0.3,
-      // ior: 1.5,                           // index of refraction
-      ior: 1.31,                           // index of refraction
-      // specularIntensity: 1,
-      // envMapIntensity: 1,
-      // clearcoat: 1,
-      // clearcoatRoughness: 1,
-      // // side: THREE.DoubleSide,             // ensure refraction is visible from all angles
-      // iridescence: 1,
-      // iridescenceIOR: 0.9,
-      // transparent: true,
-      // color: '#DD00DD',
-      // side: THREE.DoubleSide
-
-
-
+      roughness,
+      metalness,
+      transparent,
+      opacity,
+      ior,
+      transmission,
+      thickness: thickness * scaleFactor,          // scaled by cylinder height
+      attenuationDistance: attenuationDistance * scaleFactor, // usually 0
+      attenuationColor: new THREE.Color(attenuationColor),
+      specularIntensity,
+      specularColor: new THREE.Color(specularColor),
+      color: new THREE.Color(color),
+      emissive: new THREE.Color(emissive),
+      clearcoat,
+      clearcoatRoughness,
+      // dithering: true,
+      // side: THREE.FrontSide, // avoid double blur
     });
-  }, []);
+  }, [
+    roughness,
+    metalness,
+    transparent,
+    opacity,
+    ior,
+    transmission,
+    thickness,
+    attenuationDistance,
+    attenuationColor,
+    specularIntensity,
+    specularColor,
+    color,
+    emissive,
+    clearcoat,
+    clearcoatRoughness,
+    scaleFactor,
+  ]);
 
   const count = 16;
   // const spacing = 0.2; // horizontal spacing between cylinders
@@ -141,7 +189,7 @@ function RefractionCylinders() {
 
   return (
     <group
-      rotation={[0, 0, Math.PI /4]}
+      rotation={[0, 0, Math.PI / 4]}
     >
       {Array.from({ length: count }).map((_, i) => (
         <mesh
@@ -172,10 +220,12 @@ export default function RaycastEffect() {
           antialias: true,
           //  alpha: false
         }}>
-          {/* <color attach="background" args={["#020202"]} /> */}
-        <ambientLight intensity={0.4} />
+        {/* <color attach="background" args={["#020202"]} /> */}
+        {/* <ambientLight intensity={0.4} />
         <directionalLight position={[10, 10, 5]} intensity={1} />
-        <pointLight position={[-5, 5, 5]} intensity={0.8} />
+        <pointLight position={[-5, 5, 5]} intensity={0.8} /> */}
+        <ambientLight intensity={0.2} />
+        <pointLight position={[10, 10, 10]} intensity={1} />
 
         <AnimatedCube />
         <RefractionCylinders />
@@ -186,10 +236,9 @@ export default function RaycastEffect() {
           enabled={false}
 
         >
-          {/* <DepthOfField focusDistance={0} focalLength={0.02} bokehScale={2} height={480} /> */}
-          {/* <Bloom luminanceThreshold={0} luminanceSmoothing={0.9} height={300} /> */}
           <Noise opacity={0.1} />
-          {/* <Vignette eskil={false} offset={0.1} darkness={1.1} /> */}
+          <ChromaticAberration offset={[0.001, 0.001]} />
+          <Bloom luminanceThreshold={0} luminanceSmoothing={0.9} intensity={0.1} />
         </EffectComposer>
       </Canvas>
     </div>
