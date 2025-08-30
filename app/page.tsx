@@ -3,8 +3,8 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useRef, useMemo } from "react"
 import * as THREE from "three"
-import { OrbitControls, Stats, useFBO } from "@react-three/drei"
-import { Bloom, DepthOfField, EffectComposer, Noise, Vignette } from '@react-three/postprocessing'
+import { OrbitControls, PerspectiveCamera, Stats, useFBO } from "@react-three/drei"
+import { Bloom, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
 
 // Custom shader material for the animated cube
@@ -14,11 +14,11 @@ function AnimatedCube() {
   const shaderMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       uniforms: {
-      uTime: { value: 0 },
-      uColor1: { value: new THREE.Color("#030303") },   // black
-      uColor2: { value: new THREE.Color("#f2f2f2") },   // white
-      uColor3: { value: new THREE.Color("#b0b0b0") },   // light grey
-      uColor4: { value: new THREE.Color("#444444") },   // dark grey
+        uTime: { value: 0 },
+        uColor1: { value: new THREE.Color("#030303") },   // black
+        uColor2: { value: new THREE.Color("#f2f2f2") },   // white
+        uColor3: { value: new THREE.Color("#b0b0b0") },   // light grey
+        uColor4: { value: new THREE.Color("#444444") },   // dark grey
       },
       vertexShader: `
       varying vec2 vUv;
@@ -67,8 +67,8 @@ function AnimatedCube() {
 
       // Make the cube follow the cursor
       const { mouse } = state
-      // const lerpFactor = 0.005
-      const lerpFactor = 0.01
+      // const lerpFactor = 0.1
+      const lerpFactor = 0.005
       // Smoothly interpolate (lerp) the cube's position towards the mouse
       meshRef.current.position.x += ((mouse.x * 4) - meshRef.current.position.x) * lerpFactor
       meshRef.current.position.y += ((mouse.y * 2) - meshRef.current.position.y) * lerpFactor
@@ -78,10 +78,10 @@ function AnimatedCube() {
   return (
     <mesh ref={meshRef}
       material={shaderMaterial}
-      position={[0, 0, -2]}
+      position={[0, 0, -9]}
     >
       {/* <boxGeometry args={[2, 2, 2]} /> */}
-      <sphereGeometry args={[1, 32, 32]} />
+      <sphereGeometry args={[5, 32, 32]} />
       {/* <meshStandardMaterial color="red" /> */}
     </mesh>
 
@@ -99,7 +99,7 @@ function RefractionCylinders() {
       metalness: 0.0,
       transparent: true,
       transmission: 1,                    // full glass transparency
-      thickness: 0.4,                     // light thickness for refraction
+      thickness: 0.4 * 10,                     // light thickness for refraction
       // normalScale: new THREE.Vector2(1,1),
       dispersion: 0.3,
       // ior: 1.5,                           // index of refraction
@@ -107,14 +107,15 @@ function RefractionCylinders() {
       // specularIntensity: 1,
       // envMapIntensity: 1,
       // clearcoat: 1,
-      // clearcoatRoughness: 0,
+      // clearcoatRoughness: 1,
       // // side: THREE.DoubleSide,             // ensure refraction is visible from all angles
       // iridescence: 1,
       // iridescenceIOR: 0.9,
-      // // transparent: true,
-      // opacity: 1,
+      // transparent: true,
       // color: '#DD00DD',
       // side: THREE.DoubleSide
+
+
 
     });
   }, []);
@@ -122,19 +123,35 @@ function RefractionCylinders() {
   const count = 16;
   // const spacing = 0.2; // horizontal spacing between cylinders
   const spacing = 0.2; // horizontal spacing between cylinders
-  const height = 2;   // cylinder height
-  const radius = 0.1;   // cylinder radius
+  const height = 20;   // cylinder height
+
+  const minX = -(count / 2)
+  const maxX = count / 2
+
+  const pos = Array.from({ length: count }).map((_, i) => [
+    minX + i, // step by 1
+    0,
+    0,
+  ])
+  const radius = 0.5;
+
+  console.log({ pos });
+
+
 
   return (
-    <group>
+    <group
+      rotation={[0, 0, Math.PI /4]}
+    >
       {Array.from({ length: count }).map((_, i) => (
         <mesh
           key={i}
-          position={[(i - count / 2) * spacing, height / 8, 0]}
+          // position={[(i - count / 2) * spacing, 0, 0]}
+          position={pos[i]}
           ref={(el) => (glassColumnsRefs.current[i] = el)}
           material={glassMaterial}
         >
-          <cylinderGeometry args={[radius, radius, 4, 40, 40]} />
+          <cylinderGeometry args={[radius, radius, height, 40, 1]} />
         </mesh>
       ))}
     </group>
@@ -151,10 +168,11 @@ export default function RaycastEffect() {
     >
       <Canvas
         // className="w-screen h-screen"
-        camera={{ position: [0, 0, 4], fov: 50 }} gl={{
+        camera={{ position: [0, 0, 16], fov: 35 }} gl={{
           antialias: true,
           //  alpha: false
         }}>
+          {/* <color attach="background" args={["#020202"]} /> */}
         <ambientLight intensity={0.4} />
         <directionalLight position={[10, 10, 5]} intensity={1} />
         <pointLight position={[-5, 5, 5]} intensity={0.8} />
@@ -166,10 +184,11 @@ export default function RaycastEffect() {
         <Stats />
         <EffectComposer
           enabled={false}
+
         >
           {/* <DepthOfField focusDistance={0} focalLength={0.02} bokehScale={2} height={480} /> */}
           {/* <Bloom luminanceThreshold={0} luminanceSmoothing={0.9} height={300} /> */}
-          <Noise opacity={0.03} />
+          <Noise opacity={0.1} />
           {/* <Vignette eskil={false} offset={0.1} darkness={1.1} /> */}
         </EffectComposer>
       </Canvas>
