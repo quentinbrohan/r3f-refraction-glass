@@ -3,23 +3,38 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useRef, useMemo } from "react"
 import * as THREE from "three"
-import { OrbitControls, PerspectiveCamera, Stats, useFBO } from "@react-three/drei"
-import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { MeshTransmissionMaterial, MeshTransmissionMaterialProps, OrbitControls, PerspectiveCamera, Stats, Text, useFBO } from "@react-three/drei"
+import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
-import { useControls } from "leva";
+import { folder, useControls } from "leva";
 
 // Custom shader material for the animated cube
-function AnimatedCube() {
+interface AnimatedCubeProps {
+  cubeZ: number
+}
+
+function AnimatedCube({ cubeZ }: AnimatedCubeProps) {
   const meshRef = useRef<THREE.Mesh>(null)
+
+  const { color1, color2, color3, color4, speed, size } = useControls('Cube Shader', {
+    color1: { value: '#030303' },
+    color2: { value: '#f2f2f2' },
+    color3: { value: '#b0b0b0' },
+    color4: { value: '#444444' },
+    speed: { value: 1.0 },
+    size: { value: 10.0, min: 1.0, max: 50.0, step: 0.1 }
+  })
 
   const shaderMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uColor1: { value: new THREE.Color("#030303") },   // black
-        uColor2: { value: new THREE.Color("#f2f2f2") },   // white
-        uColor3: { value: new THREE.Color("#b0b0b0") },   // light grey
-        uColor4: { value: new THREE.Color("#444444") },   // dark grey
+        uColor1: { value: new THREE.Color(color1) },
+        uColor2: { value: new THREE.Color(color2) },
+        uColor3: { value: new THREE.Color(color3) },
+        uColor4: { value: new THREE.Color(color4) },
+        uSpeed: { value: speed },
+        uSize: { value: size },
       },
       vertexShader: `
       varying vec2 vUv;
@@ -30,6 +45,8 @@ function AnimatedCube() {
       `,
       fragmentShader: `
       uniform float uTime;
+      uniform float uSpeed;
+      uniform float uSize;
       uniform vec3 uColor1;
       uniform vec3 uColor2;
       uniform vec3 uColor3;
@@ -41,14 +58,14 @@ function AnimatedCube() {
       }
 
       float wave(vec2 st, float freq, float amp, float speed) {
-        return sin(st.x * freq + uTime * speed) * amp;
+        return sin(st.x * freq + uTime * speed * uSpeed) * amp;
       }
 
       void main() {
-        vec2 st = vUv * 10.0;
+        vec2 st = vUv * uSize;
         float horizontal = wave(st, 4.0, 0.25, 1.0);
         float diagonal   = wave(st + vec2(1.0), 2.0, 0.25, 1.5);
-        float radial     = sin(length(st - 0.5) * 12.0 - uTime * 2.0) * 0.2;
+        float radial     = sin(length(st - 0.5 * uSize) * 12.0 - uTime * 2.0 * uSpeed) * 0.2;
 
         float mixFactor = (horizontal + diagonal + radial) * 0.5 + 0.5;
 
@@ -60,7 +77,14 @@ function AnimatedCube() {
       }
       `,
     })
-  }, [])
+  }, [
+    color1,
+    color2,
+    color3,
+    color4,
+    speed,
+    size
+  ])
 
   useFrame((state) => {
     if (meshRef.current) {
@@ -69,137 +93,95 @@ function AnimatedCube() {
       // Make the cube follow the cursor
       const { mouse } = state
       // const lerpFactor = 0.1
-      const lerpFactor = 0.005
+      // const lerpFactor = 0.005
+      const lerpFactor = 0.05
       // Smoothly interpolate (lerp) the cube's position towards the mouse
       meshRef.current.position.x += ((mouse.x * 4) - meshRef.current.position.x) * lerpFactor
       meshRef.current.position.y += ((mouse.y * 2) - meshRef.current.position.y) * lerpFactor
+      // Rotate the cube based on mouse movement
+      meshRef.current.rotation.x += ((mouse.y * Math.PI) - meshRef.current.rotation.x) * lerpFactor
+      meshRef.current.rotation.y += ((mouse.x * Math.PI) - meshRef.current.rotation.y) * lerpFactor
     }
   })
 
   return (
     <mesh ref={meshRef}
+      position={[0, 0, cubeZ]}
       material={shaderMaterial}
-      position={[0, 0, -9]}
     >
-      {/* <boxGeometry args={[2, 2, 2]} /> */}
-      <sphereGeometry args={[5, 32, 32]} />
-      {/* <meshStandardMaterial color="red" transparent opacity={0.1} /> */}
+      <boxGeometry args={[5, 5, 5]} />
+      {/* <meshStandardMaterial color="red" color="#f2f2f2" /> */}
     </mesh>
 
   )
 }
 
-function RefractionCylinders() {
+interface RefractionCylindersProps {
+  glassZ: number
+  glassRotation: number
+}
+function RefractionCylinders({ glassZ, glassRotation }: RefractionCylindersProps) {
   const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([]);
 
-  // Leva controls (optional)
+  // Leva controls for MeshTransmissionMaterial
   const {
-    roughness,
-    metalness,
-    transparent,
-    opacity,
-    ior,
-    transmission,
-    thickness,
-    attenuationDistance,
-    attenuationColor,
-    specularIntensity,
-    specularColor,
-    color,
-    emissive,
-    clearcoat,
-    clearcoatRoughness,
-    scaleFactor,
-  } = useControls("Glass Material", {
+    enabled,
+    transmissionSamplerEnabled,
+    ...transmissionMaterialControls
+  } = useControls("Glass", {
+    enabled: { value: true },
+    thickness: { value: 0.4, min: 0, max: 10, step: 0.1 },
     roughness: { value: 0.35, min: 0, max: 1 },
-    metalness: { value: 0, min: 0, max: 1 },
-    transparent: { value: true },
-    opacity: { value: 1, min: 0, max: 1 },
-    ior: { value: 1.31, min: 1, max: 2.5 },  // Specter.js value
-    transmission: { value: 1, min: 0, max: 1 },
-    thickness: { value: 0.4, min: 0, max: 10 },  // base value before scale
-    attenuationDistance: { value: 0.1, min: 0, max: 10 }, // Specter.js 0
-    attenuationColor: { value: "#ffffff" },
-    specularIntensity: { value: 0, min: 0, max: 1 },
-    specularColor: { value: "#ffffff" },
-    color: { value: "#ffffff" },
-    emissive: { value: "#000000" },
-    clearcoat: { value: 0, min: 0, max: 1 },
-    clearcoatRoughness: { value: 0, min: 0, max: 1 },
-    scaleFactor: { value: 20, min: 0.1, max: 50 }, // tuned to cylinder height 20
+    specularIntensity: { value: 0.0, min: 0, max: 1, step: 0.01 },
+    anisotropicBlur: { value: 15.0, min: 0, max: 300 },
+    ior: { value: 1.31, min: 1, max: 2.5 },
+    reflectivity: { value: 0.5, min: 0, max: 1 },
+    chromaticAberration: { value: 0.03, min: 0, max: 1, step: 0.01 },
+    resolution: { value: 32, min: 8, max: 256, step: 1 },
+    transmission: { value: 1, min: 0, max: 1, step: 0.01 },
+    distortion: { value: 0, min: 0, max: 1, step: 0.01 },
+    distortionScale: { value: 1, min: 0, max: 2 },
+    temporalDistortion: { value: 1, min: 1, max: 8, step: 1 },
+    transmissionSamplerEnabled: { value: true },
+    samples: { value: 6, min: 0, max: 100, step: 1 },
   });
 
-  const glassMaterial = useMemo(() => {
-    return new THREE.MeshPhysicalMaterial({
-      roughness,
-      metalness,
-      transparent,
-      opacity,
-      ior,
-      transmission,
-      thickness: thickness * scaleFactor,          // scaled by cylinder height
-      attenuationDistance: attenuationDistance * scaleFactor, // usually 0
-      attenuationColor: new THREE.Color(attenuationColor),
-      specularIntensity,
-      specularColor: new THREE.Color(specularColor),
-      color: new THREE.Color(color),
-      emissive: new THREE.Color(emissive),
-      clearcoat,
-      clearcoatRoughness,
-      // dithering: true,
-      // side: THREE.FrontSide, // avoid double blur
-    });
-  }, [
-    roughness,
-    metalness,
-    transparent,
-    opacity,
-    ior,
-    transmission,
-    thickness,
-    attenuationDistance,
-    attenuationColor,
-    specularIntensity,
-    specularColor,
-    color,
-    emissive,
-    clearcoat,
-    clearcoatRoughness,
-    scaleFactor,
-  ]);
-
-  const count = 16;
-  // const spacing = 0.2; // horizontal spacing between cylinders
-  const spacing = 0.2; // horizontal spacing between cylinders
-  const height = 20;   // cylinder height
-
-  const minX = -(count / 2)
-  const maxX = count / 2
-
-  const pos = Array.from({ length: count }).map((_, i) => [
-    minX + i, // step by 1
-    0,
-    0,
-  ])
-  const radius = 0.5;
-
-  console.log({ pos });
-
-
+  const {
+    count: cylinderCount,
+    radius: cylinderRadius,
+    height: cylinderHeight,
+    subdivision,
+  } = useControls("Cylinder", {
+    count: { value: 64, min: 1, max: 128, step: 1 },
+    radius: { value: 0.3, min: 0.1, max: 5, step: 0.01 },
+    height: { value: 12, min: 1, max: 100, step: 1 },
+    subdivision: { value: 40, min: 3, max: 128, step: 1 },
+  });
 
   return (
-    <group
-      rotation={[0, 0, Math.PI / 4]}
-    >
-      {Array.from({ length: count }).map((_, i) => (
+    <group rotation={[0, 0, glassRotation]}>
+      {Array.from({ length: cylinderCount }).map((_, i) => (
         <mesh
           key={i}
-          // position={[(i - count / 2) * spacing, 0, 0]}
-          position={pos[i]}
+          position={
+            [
+              ((i - cylinderCount / 2) * (2 * cylinderRadius)),
+              0,
+              glassZ,
+            ]
+          }
           ref={(el) => (glassColumnsRefs.current[i] = el)}
-          material={glassMaterial}
         >
-          <cylinderGeometry args={[radius, radius, height, 40, 1]} />
+          <cylinderGeometry args={[cylinderRadius, cylinderRadius, cylinderHeight,
+            subdivision, 1
+          ]} />
+          {enabled && (
+            <MeshTransmissionMaterial
+              transmissionSampler={transmissionSamplerEnabled}
+              {...transmissionMaterialControls}
+
+            />
+          )}
         </mesh>
       ))}
     </group>
@@ -208,6 +190,51 @@ function RefractionCylinders() {
 
 
 export default function RaycastEffect() {
+  const {
+    backgroundEnabled,
+    background,
+    cubeZ,
+    glassZ,
+    glassRotation,
+    cameraZ,
+  } = useControls("Scene", {
+    backgroundEnabled: { value: true },
+    background: { value: "#020202" },
+    cubeZ: { value: -9, step: 1 },
+    glassZ: { value: 0, step: 1 },
+    glassRotation: {
+      // value: Math.PI / 4,
+      value: 0,
+      min: -Math.PI,
+      max: Math.PI,
+      step: 0.01
+    },
+    cameraZ: { value: 16, step: 1 },
+  });
+
+  const { postProcessingEnabled, adjustementEnabled, ...values } = useControls("Post Processing", {
+    postProcessingEnabled: { value: false },
+    'Adjustements': folder({
+      adjustementEnabled: { value: false },
+      brightness: { value: 0, min: -1, max: 1, step: 0.01 },
+      contrast: { value: 0, min: -1, max: 1, step: 0.01 },
+      hue: { value: 0, min: -1, max: 1, step: 0.01 },
+      saturation: { value: 0, min: -1, max: 1, step: 0.01 },
+      noise: { value: 0.1, min: 0, max: 1, step: 0.01 },
+    })
+  })
+  const contrastValues = {
+    brightness: values.brightness,
+    contrast: values.contrast,
+  }
+  const hueValues = {
+    hue: values.hue,
+    saturation: values.saturation,
+  }
+  const noiseValues = {
+    noise: values.noise,
+  }
+
   return (
     <div className="w-screen h-screen bg-white"
       style={{
@@ -216,29 +243,48 @@ export default function RaycastEffect() {
     >
       <Canvas
         // className="w-screen h-screen"
-        camera={{ position: [0, 0, 16], fov: 35 }} gl={{
+        gl={{
           antialias: true,
           //  alpha: false
-        }}>
-        {/* <color attach="background" args={["#020202"]} /> */}
+        }}
+      // dpr={1}
+      >
+        <PerspectiveCamera makeDefault
+          position={[0, 0, cameraZ]}
+          fov={35}
+        />
+        {backgroundEnabled && <color attach="background" args={[background]} />}
         {/* <ambientLight intensity={0.4} />
         <directionalLight position={[10, 10, 5]} intensity={1} />
         <pointLight position={[-5, 5, 5]} intensity={0.8} /> */}
         <ambientLight intensity={0.2} />
-        <pointLight position={[10, 10, 10]} intensity={1} />
+        <pointLight position={[0, 0, -8]} intensity={1} />
+        <directionalLight
+          position={[-10, 0, 0]}
+          target-position={[0, 0, -9]}
+          intensity={1}
+        />
 
-        <AnimatedCube />
-        <RefractionCylinders />
 
-        <OrbitControls />
+        <AnimatedCube cubeZ={cubeZ} />
+        <RefractionCylinders
+          glassZ={glassZ}
+          glassRotation={glassRotation}
+        />
+
+        {/* <OrbitControls /> */}
         <Stats />
         <EffectComposer
-          enabled={false}
-
+          enabled={postProcessingEnabled}
         >
-          <Noise opacity={0.1} />
-          <ChromaticAberration offset={[0.001, 0.001]} />
-          <Bloom luminanceThreshold={0} luminanceSmoothing={0.9} intensity={0.1} />
+          {
+            adjustementEnabled ? <>
+              <BrightnessContrast {...contrastValues} />
+              <HueSaturation {...hueValues} />
+            </>
+              : <></>
+          }
+          <Noise {...noiseValues} />
         </EffectComposer>
       </Canvas>
     </div>
