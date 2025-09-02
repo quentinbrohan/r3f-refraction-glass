@@ -305,61 +305,59 @@ const RefractionGlassEffect = () => {
   }
 
   return (
-    <div className="w-screen h-screen bg-white"
-      style={{
-        height: '100vh',
+    <Canvas
+      // className="w-screen h-screen"
+style={{
+  height: '100vh',
+  width: '100vw',
+}}
+      gl={{
+        antialias: true,
+        //  alpha: false
       }}
+    // dpr={1}
     >
-      <Canvas
-        // className="w-screen h-screen"
-        gl={{
-          antialias: true,
-          //  alpha: false
-        }}
-      // dpr={1}
-      >
-        <PerspectiveCamera makeDefault
-          position={[0, 0, cameraZ]}
-          fov={35}
-        />
-        {backgroundEnabled && <color attach="background" args={[background]} />}
-        {/* <ambientLight intensity={0.4} />
+      <PerspectiveCamera makeDefault
+        position={[0, 0, cameraZ]}
+        fov={35}
+      />
+      {backgroundEnabled && <color attach="background" args={[background]} />}
+      {/* <ambientLight intensity={0.4} />
         <directionalLight position={[10, 10, 5]} intensity={1} />
         <pointLight position={[-5, 5, 5]} intensity={0.8} /> */}
-        <ambientLight intensity={0.2} />
-        <pointLight position={[0, 0, -8]} intensity={1} />
-        <directionalLight
-          position={[-10, 0, 0]}
-          target-position={[0, 0, -9]}
-          intensity={1}
-        />
+      <ambientLight intensity={0.2} />
+      <pointLight position={[0, 0, -8]} intensity={1} />
+      <directionalLight
+        position={[-10, 0, 0]}
+        target-position={[0, 0, -9]}
+        intensity={1}
+      />
 
 
-        <AnimatedModel
-          modelPosition={modelPosition}
-          modelScale={modelScale}
-        />
-        <RefractionCylinders
-          glassRotation={glassRotation}
-          glassPosition={glassPosition}
-        />
+      <AnimatedModel
+        modelPosition={modelPosition}
+        modelScale={modelScale}
+      />
+      <RefractionCylinders
+        glassRotation={glassRotation}
+        glassPosition={glassPosition}
+      />
 
-        {/* <OrbitControls /> */}
-        <Stats />
-        <EffectComposer
-          enabled={postProcessingEnabled}
-        >
-          {
-            adjustementEnabled ? <>
-              <BrightnessContrast {...contrastValues} />
-              <HueSaturation {...hueValues} />
-            </>
-              : <></>
-          }
-          {noiseValues.noise > 0 ? <Noise {...noiseValues} /> : <></>}
-        </EffectComposer>
-      </Canvas>
-    </div>
+      {/* <OrbitControls /> */}
+      <Stats />
+      <EffectComposer
+        enabled={postProcessingEnabled}
+      >
+        {
+          adjustementEnabled ? <>
+            <BrightnessContrast {...contrastValues} />
+            <HueSaturation {...hueValues} />
+          </>
+            : <></>
+        }
+        {noiseValues.noise > 0 ? <Noise {...noiseValues} /> : <></>}
+      </EffectComposer>
+    </Canvas>
   )
 }
 

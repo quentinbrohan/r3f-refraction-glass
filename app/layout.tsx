@@ -12,7 +12,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
+      <body
+        className='w-screen h-screen overflow-hidden absolute inset-0'
+        style={{
+          backgroundColor: '#030303',
+
+        }}>
         {children}
         <Analytics />
       </body>
