@@ -1,15 +1,12 @@
 "use client"
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber"
-import { useRef, useMemo } from "react"
+import { MeshTransmissionMaterial, PerspectiveCamera, Stats, useGLTF } from "@react-three/drei"
+import { Canvas, useFrame } from "@react-three/fiber"
+import { BrightnessContrast, EffectComposer, HueSaturation, Noise } from '@react-three/postprocessing'
+import { folder, useControls } from "leva"
+import { forwardRef, useMemo, useRef } from "react"
 import * as THREE from "three"
-import { MeshTransmissionMaterial, MeshTransmissionMaterialProps, OrbitControls, PerspectiveCamera, Stats, Text, useFBO } from "@react-three/drei"
-import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { BlendFunction } from 'postprocessing'
-import { folder, useControls } from "leva";
-import { useGLTF } from '@react-three/drei'
 import { GLTF } from 'three-stdlib'
-import { forwardRef } from "react"
 
 interface ShadesProps extends THREE.Mesh { }
 
@@ -50,7 +47,7 @@ interface AnimatedModelProps {
   modelScale: number;
 }
 
-function AnimatedModel({ modelPosition, modelScale }: AnimatedModelProps) {
+const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale }) => {
   const meshRef = useRef<THREE.Mesh>(null)
 
   const { color1, color2, color3, color4, speed, size } = useControls('Model Shader', {
@@ -171,7 +168,7 @@ interface RefractionCylindersProps {
   glassPosition: THREE.Vector3Like
 
 }
-function RefractionCylinders({ glassRotation, glassPosition }: RefractionCylindersProps) {
+const RefractionCylinders: React.FC<RefractionCylindersProps> = ({ glassRotation, glassPosition }) => {
   const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   // Leva controls for MeshTransmissionMaterial
@@ -240,7 +237,7 @@ function RefractionCylinders({ glassRotation, glassPosition }: RefractionCylinde
 }
 
 
-export default function RefractionGlassEffect() {
+const RefractionGlassEffect = () => {
   const {
     backgroundEnabled,
     background,
@@ -365,3 +362,5 @@ export default function RefractionGlassEffect() {
     </div>
   )
 }
+
+export default RefractionGlassEffect
