@@ -7,16 +7,53 @@ import { MeshTransmissionMaterial, MeshTransmissionMaterialProps, OrbitControls,
 import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
 import { folder, useControls } from "leva";
+import { useGLTF } from '@react-three/drei'
+import { GLTF } from 'three-stdlib'
+import { forwardRef } from "react"
 
-// Custom shader material for the animated cube
-interface AnimatedCubeProps {
-  cubeZ: number
+interface ShadesProps extends THREE.Mesh { }
+
+type GLTFResult = GLTF & {
+  nodes: {
+    model: THREE.Mesh
+  }
+  materials: {
+    model: THREE.MeshStandardMaterial
+  }
 }
 
-function AnimatedCube({ cubeZ }: AnimatedCubeProps) {
+export const Shades = forwardRef<THREE.Mesh, ShadesProps>(function Shades(props, ref) {
+  const { nodes } = useGLTF('/shades-compressed.glb') as any as GLTFResult
+
+  //  moves the geometry so its center of bounding box is at the local origin.
+  nodes.model.geometry.center()
+
+  return (
+    <group {...props} dispose={null}>
+      <mesh
+        ref={ref}
+        castShadow
+        receiveShadow
+        geometry={nodes.model.geometry}
+        material={props.material}
+      />
+    </group>
+  )
+})
+
+useGLTF.preload('/shades-compressed.glb')
+
+
+// Custom shader material for the animated model
+interface AnimatedModelProps {
+  modelPosition: THREE.Vector3Like
+  modelScale: number;
+}
+
+function AnimatedModel({ modelPosition, modelScale }: AnimatedModelProps) {
   const meshRef = useRef<THREE.Mesh>(null)
 
-  const { color1, color2, color3, color4, speed, size } = useControls('Cube Shader', {
+  const { color1, color2, color3, color4, speed, size } = useControls('Model Shader', {
     color1: { value: '#030303' },
     color2: { value: '#f2f2f2' },
     color3: { value: '#b0b0b0' },
@@ -90,37 +127,51 @@ function AnimatedCube({ cubeZ }: AnimatedCubeProps) {
     if (meshRef.current) {
       shaderMaterial.uniforms.uTime.value = state.clock.elapsedTime
 
-      // Make the cube follow the cursor
+      // Make the model follow the cursor
       const { mouse } = state
       // const lerpFactor = 0.1
-      // const lerpFactor = 0.005
-      const lerpFactor = 0.05
-      // Smoothly interpolate (lerp) the cube's position towards the mouse
-      meshRef.current.position.x += ((mouse.x * 4) - meshRef.current.position.x) * lerpFactor
-      meshRef.current.position.y += ((mouse.y * 2) - meshRef.current.position.y) * lerpFactor
-      // Rotate the cube based on mouse movement
+      // const lerpFactor = 0.05
+      const lerpFactor = 0.005
+      const mouseFactor = 4
+      // Smoothly interpolate (lerp) the model's position towards the mouse
+      meshRef.current.position.x += ((mouse.x * mouseFactor) - meshRef.current.position.x) * lerpFactor
+      meshRef.current.position.y += ((mouse.y * mouseFactor) - meshRef.current.position.y) * lerpFactor
+      // Rotate the model based on mouse movement
       meshRef.current.rotation.x += ((mouse.y * Math.PI) - meshRef.current.rotation.x) * lerpFactor
       meshRef.current.rotation.y += ((mouse.x * Math.PI) - meshRef.current.rotation.y) * lerpFactor
+
+      meshRef.current.rotation.z -= state.clock.elapsedTime * 0.0001
     }
   })
 
   return (
-    <mesh ref={meshRef}
-      position={[0, 0, cubeZ]}
+    <Shades
+      // GlassBox
+      ref={meshRef}
+      position={[modelPosition.x, modelPosition.y, modelPosition.z]}
       material={shaderMaterial}
-    >
-      <boxGeometry args={[5, 5, 5]} />
-      {/* <meshStandardMaterial color="red" color="#f2f2f2" /> */}
-    </mesh>
-
+      // scale={0.01}
+      scale={modelScale}
+    />
   )
+
+  // return (
+  //   <mesh ref={meshRef}
+  //     position={[modelPosition.x, modelPosition.y, modelPosition.z]}
+  //     material={shaderMaterial}
+  //   >
+  //     <boxGeometry args={[5, 5, 5]} />
+  //     {/* <meshStandardMaterial color="red" color="#f2f2f2" /> */}
+  //   </mesh>
+  // )
 }
 
 interface RefractionCylindersProps {
-  glassZ: number
   glassRotation: number
+  glassPosition: THREE.Vector3Like
+
 }
-function RefractionCylinders({ glassZ, glassRotation }: RefractionCylindersProps) {
+function RefractionCylinders({ glassRotation, glassPosition }: RefractionCylindersProps) {
   const glassColumnsRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   // Leva controls for MeshTransmissionMaterial
@@ -166,8 +217,8 @@ function RefractionCylinders({ glassZ, glassRotation }: RefractionCylindersProps
           position={
             [
               ((i - cylinderCount / 2) * (2 * cylinderRadius)),
-              0,
-              glassZ,
+              glassPosition.y,
+              glassPosition.z,
             ]
           }
           ref={(el) => (glassColumnsRefs.current[i] = el)}
@@ -189,21 +240,42 @@ function RefractionCylinders({ glassZ, glassRotation }: RefractionCylindersProps
 }
 
 
-export default function RaycastEffect() {
+export default function RefractionGlassEffect() {
   const {
     backgroundEnabled,
     background,
-    cubeZ,
-    glassZ,
     glassRotation,
     cameraZ,
+    modelPosition,
+    modelScale,
+    glassPosition,
   } = useControls("Scene", {
     backgroundEnabled: { value: true },
     background: { value: "#020202" },
-    cubeZ: { value: -9, step: 1 },
-    glassZ: { value: 0, step: 1 },
+    modelPosition: {
+      value: {
+        x: 0,
+        y: 0,
+        z: -9,
+      },
+      step: 1
+    },
+    modelScale: {
+      value: 12,
+      // value: 5,
+      min: 1,
+      max: 50,
+      step: 1
+    },
+    glassPosition: {
+      value: {
+        x: 0,
+        y: 0,
+        z: 0
+      },
+      step: 1
+    },
     glassRotation: {
-      // value: Math.PI / 4,
       value: 0,
       min: -Math.PI,
       max: Math.PI,
@@ -266,10 +338,13 @@ export default function RaycastEffect() {
         />
 
 
-        <AnimatedCube cubeZ={cubeZ} />
+        <AnimatedModel
+          modelPosition={modelPosition}
+          modelScale={modelScale}
+        />
         <RefractionCylinders
-          glassZ={glassZ}
           glassRotation={glassRotation}
+          glassPosition={glassPosition}
         />
 
         {/* <OrbitControls /> */}
@@ -284,7 +359,7 @@ export default function RaycastEffect() {
             </>
               : <></>
           }
-          <Noise {...noiseValues} />
+          {noiseValues.noise > 0 ? <Noise {...noiseValues} /> : <></>}
         </EffectComposer>
       </Canvas>
     </div>
