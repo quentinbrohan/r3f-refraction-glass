@@ -70,14 +70,17 @@ const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale
         uSpeed: { value: speed },
         uSize: { value: size },
       },
-      vertexShader: `
+      vertexShader:
+      // install glsl-literal https://marketplace.visualstudio.com/items?itemName=boyswan.glsl-literal
+        /*glsl*/ `
       varying vec2 vUv;
       void main() {
         vUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
       `,
-      fragmentShader: `
+      fragmentShader:
+        /*glsl*/ `
       uniform float uTime;
       uniform float uSpeed;
       uniform float uSize;
@@ -176,7 +179,7 @@ const RefractionCylinders: React.FC<RefractionCylindersProps> = ({ glassRotation
     enabled,
     transmissionSamplerEnabled,
     ...transmissionMaterialControls
-  } = useControls("Glass", {
+  } = useControls("Glass Shader", {
     enabled: { value: true },
     thickness: { value: 0.4, min: 0, max: 10, step: 0.1 },
     roughness: { value: 0.35, min: 0, max: 1 },
@@ -199,12 +202,13 @@ const RefractionCylinders: React.FC<RefractionCylindersProps> = ({ glassRotation
     radius: cylinderRadius,
     height: cylinderHeight,
     subdivision,
-  } = useControls("Cylinder", {
+  } = useControls("Glass Cylinder", {
     count: { value: 64, min: 1, max: 128, step: 1 },
     radius: { value: 0.3, min: 0.1, max: 5, step: 0.01 },
     height: { value: 12, min: 1, max: 100, step: 1 },
     subdivision: { value: 40, min: 3, max: 128, step: 1 },
   });
+
 
   return (
     <group rotation={[0, 0, glassRotation]}>
@@ -213,7 +217,7 @@ const RefractionCylinders: React.FC<RefractionCylindersProps> = ({ glassRotation
           key={i}
           position={
             [
-              ((i - cylinderCount / 2) * (2 * cylinderRadius)),
+              glassPosition.x + ((i - cylinderCount / 2) * (2 * cylinderRadius)),
               glassPosition.y,
               glassPosition.z,
             ]
@@ -307,10 +311,10 @@ const RefractionGlassEffect = () => {
   return (
     <Canvas
       // className="w-screen h-screen"
-style={{
-  height: '100vh',
-  width: '100vw',
-}}
+      style={{
+        height: '100vh',
+        width: '100vw',
+      }}
       gl={{
         antialias: true,
         //  alpha: false
