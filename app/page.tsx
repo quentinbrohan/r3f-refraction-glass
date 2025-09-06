@@ -45,9 +45,10 @@ useGLTF.preload('/shades-compressed.glb')
 interface AnimatedModelProps {
   modelPosition: THREE.Vector3Like
   modelScale: number;
+  modelType: 'Shades' | 'Box'
 }
 
-const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale }) => {
+const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale, modelType }) => {
   const meshRef = useRef<THREE.Mesh>(null)
 
   const { color1, color2, color3, color4, speed, size } = useControls('Model Shader', {
@@ -56,7 +57,7 @@ const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale
     color3: { value: '#b0b0b0' },
     color4: { value: '#444444' },
     speed: { value: 1.0 },
-    size: { value: 10.0, min: 1.0, max: 50.0, step: 0.1 }
+    size: { value: 10.0, min: 1.0, max: 50.0, step: 0.1 },
   })
 
   const shaderMaterial = useMemo(() => {
@@ -144,26 +145,25 @@ const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale
     }
   })
 
+  if (modelType === 'Shades') {
+    return (
+      <Shades
+        ref={meshRef}
+        position={[modelPosition.x, modelPosition.y, modelPosition.z]}
+        material={shaderMaterial}
+        scale={modelScale}
+      />
+    )
+  }
+
   return (
-    <Shades
-      // GlassBox
-      ref={meshRef}
+    <mesh ref={meshRef}
       position={[modelPosition.x, modelPosition.y, modelPosition.z]}
       material={shaderMaterial}
-      // scale={0.01}
-      scale={modelScale}
-    />
+    >
+      <boxGeometry args={[5, 5, 5]} />
+    </mesh>
   )
-
-  // return (
-  //   <mesh ref={meshRef}
-  //     position={[modelPosition.x, modelPosition.y, modelPosition.z]}
-  //     material={shaderMaterial}
-  //   >
-  //     <boxGeometry args={[5, 5, 5]} />
-  //     {/* <meshStandardMaterial color="red" color="#f2f2f2" /> */}
-  //   </mesh>
-  // )
 }
 
 interface RefractionCylindersProps {
@@ -249,10 +249,12 @@ const RefractionGlassEffect = () => {
     cameraZ,
     modelPosition,
     modelScale,
+    modelType,
     glassPosition,
   } = useControls("Scene", {
     backgroundEnabled: { value: true },
     background: { value: "#020202" },
+    modelType: { value: "Shades", options: ["Shades", "Box"] },
     modelPosition: {
       value: {
         x: 0,
@@ -341,6 +343,7 @@ const RefractionGlassEffect = () => {
       <AnimatedModel
         modelPosition={modelPosition}
         modelScale={modelScale}
+        modelType={modelType as 'Shades' | 'Box'}
       />
       <RefractionCylinders
         glassRotation={glassRotation}
