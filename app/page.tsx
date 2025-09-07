@@ -124,7 +124,7 @@ const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale
     size
   ])
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     if (meshRef.current) {
       shaderMaterial.uniforms.uTime.value = state.clock.elapsedTime
 
@@ -141,7 +141,7 @@ const AnimatedModel: React.FC<AnimatedModelProps> = ({ modelPosition, modelScale
       meshRef.current.rotation.x += ((mouse.y * Math.PI) - meshRef.current.rotation.x) * lerpFactor
       meshRef.current.rotation.y += ((mouse.x * Math.PI) - meshRef.current.rotation.y) * lerpFactor
 
-      meshRef.current.rotation.z -= state.clock.elapsedTime * 0.0001
+      meshRef.current.rotation.z -= delta * 0.0001
     }
   })
 
